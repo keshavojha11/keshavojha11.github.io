@@ -1,0 +1,375 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My model picked Spain to win the World Cup</title><style>:root{--bg:#ebe8e1;--fg:#2b2b2b;--mute:#6b6a66;--line:#c9c4b8}
+:root[data-theme=dark]{--bg:#141413;--fg:#ebe8e1;--mute:#9c978c;--line:#2e2d2a}
+body{background:var(--bg);color:var(--fg);font:16px/1.65 Inter,system-ui,sans-serif;margin:0}
+main{max-width:700px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:30px;line-height:1.25}h2{margin-top:2.2em}h3{margin-top:1.6em}
+a{color:var(--fg)}img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:1em 0}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+code,pre{font-family:'JetBrains Mono',monospace;font-size:13px}pre{background:rgba(128,128,128,.12);padding:12px;overflow:auto;border-radius:6px}
+blockquote{border-left:3px solid var(--line);margin:1em 0;padding-left:14px;color:var(--mute)}hr{border:0;border-top:1px solid var(--line)}
+button{position:fixed;top:12px;right:12px;background:none;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:4px 10px;cursor:pointer}summary{cursor:pointer;color:var(--mute);margin:1.5em 0}</style><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet"></head><body><button onclick="tg()">◐</button><main><h1>My model picked Spain to win the World Cup. Here's why that's the least interesting part.</h1>
+<p><em>Keshav Ojha · December 2026 · ~12 min read</em></p>
+<p><strong>TL;DR.</strong> I built a football forecasting model, froze it three days before the
+World Cup, and graded it in public, misses included. Its match probabilities
+were well calibrated on 3,343 out-of-sample matches (ECE 0.013), and the
+betting market still beat it.</p>
+<p>The headline everyone remembers: on 11 June, before a ball was kicked, it made
+Spain the title favourite (16.9%) and Argentina second (14.8%). Those were the
+two finalists, and Spain won. But a 16.9% favourite loses about five times out
+of six, so that is the least interesting part. This post is about the process.</p>
+<p><strong>Who this is for:</strong> anyone curious how a sports forecast is actually made,
+plus data and ML readers who want the details. If you only want the method,
+skip to <a href="#how-the-model-works">How the model works</a>. All code and data are
+public in <a href="https://github.com/keshavojha11/worldcup2026">keshavojha11/worldcup2026</a>.</p>
+<hr />
+<h2>The call</h2>
+<p>I posted the forecast on 11 June at 15:09 UTC, about four hours before the
+opening match kicked off:</p>
+<p><a href="https://x.com/11_ojha/status/2065089074269237690"><img alt="My 11 June tweet: title odds from 10,000 simulations, Spain 16.9%, Argentina 14.8%" src="shots/01_earliest_pick_clean.png" /></a></p>
+<p><em><a href="https://x.com/11_ojha/status/2065089074269237690">@11_ojha, 11 Jun 2026, 8:39 PM IST</a>:
+the raw terminal output of <code>11_simulate.py</code>, seed 20260611.</em></p>
+<p>A second later I replied with the chart version, and with the caveat that
+matters most:</p>
+<blockquote>
+<p>"Spain makes the quarters in 58% of sims, lifts the trophy in 17%. Being the
+favourite means losing most futures anyway."
+(<a href="https://x.com/11_ojha/status/2065089078601888243">reply</a>)</p>
+</blockquote>
+<p><img alt="Pre-tournament title odds: Spain 16.9%, Argentina 14.8%, England 10.2%" src="img/title_odds_pre_md1.png" /></p>
+<table>
+<thead>
+<tr>
+<th>Rank</th>
+<th>Team</th>
+<th>P(reach final)</th>
+<th>P(win title)</th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Spain</td>
+<td>27%</td>
+<td><strong>16.9%</strong></td>
+<td><strong>Champion</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Argentina</td>
+<td>24%</td>
+<td><strong>14.8%</strong></td>
+<td><strong>Runner-up</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>England</td>
+<td>17%</td>
+<td>10.2%</td>
+<td></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Brazil</td>
+<td>16%</td>
+<td>8.6%</td>
+<td></td>
+</tr>
+<tr>
+<td>5</td>
+<td>France</td>
+<td>13%</td>
+<td>6.9%</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><em>Source: <code>11_simulate.py</code>, seed 20260611, run before Matchday 1.
+Final: Spain 1–0 Argentina (a.e.t.), MetLife Stadium, 19 July 2026.</em></p>
+<p>That's 38 days before the final, before a single World Cup match. I didn't
+nudge any numbers. Spain came out on top because their learned team ratings
+were the best in the field.</p>
+<h2>Why the pick alone proves almost nothing</h2>
+<p>If I flip a coin and it lands heads, I haven't proven I can predict coins.</p>
+<p>A 16.9% title favourite is still an underdog against the field. Even when the
+favourite wins, one tournament is a sample of one, and nobody should trust a
+forecaster because one bet landed.</p>
+<p>So I set myself a stricter bar from day one:</p>
+<blockquote>
+<p><strong>When I say 70%, it should happen about 70% of the time.</strong></p>
+</blockquote>
+<p>That property is called <strong>calibration</strong>. You can only measure it over many
+predictions, so I logged every match, not just the title.</p>
+<details><summary>Show the full method</summary><h2>How the model works</h2>
+<h3>Two numbers per team</h3>
+<p>Every team gets two learned numbers: an <strong>attack</strong> rating and a <strong>defense</strong>
+rating. For each match, the model turns those into expected goals for each
+side:</p>
+<pre><code>λ_home = exp(intercept + home_edge + attack[home] + defense[away])
+λ_away = exp(intercept             + attack[away] + defense[home])
+</code></pre>
+<p>Goals in football are close to Poisson-distributed, so each λ gives a full
+distribution over how many goals a team scores. Combining both sides gives a
+grid of every possible scoreline:</p>
+<p><img alt="Scoreline probability grid" src="img/scoreline_grid.png" /></p>
+<p>Summing the grid gives win, draw and loss probabilities. I fit the ratings with
+a weighted Poisson regression (a GLM) on international matches since 2010.</p>
+<h3>Three refinements, each learned rather than guessed</h3>
+<ol>
+<li><strong>Recency weighting.</strong> A match counts half as much for every two years of
+   age (half-life = 2.0 years). Squads change, so a 2019 result shouldn't
+   weigh as much as a 2025 one.</li>
+<li><strong>Friendlies down-weighted ×0.5.</strong> Rotated squads and no stakes make them
+   noisy.</li>
+<li><strong>Dixon-Coles correction (ρ = −0.08).</strong> A plain Poisson model gets low
+   scorelines like 0–0 and 1–1 slightly wrong. I didn't pick ρ by hand: I swept
+   it and kept the value with the lowest out-of-sample error.</li>
+</ol>
+<h3>From matches to a title</h3>
+<p>To get title odds, I simulated the whole tournament 10,000 times:</p>
+<ol>
+<li><strong>Group stage:</strong> sample an exact scoreline for each match. Scorelines matter
+   because group tiebreakers use goal difference and goals scored.</li>
+<li><strong>Standings:</strong> apply FIFA's 2026 tiebreak rules, then take the top two plus
+   the eight best third-placed teams (32 qualifiers).</li>
+<li><strong>Knockouts:</strong> resolve each tie with 90 minutes, then extra time, then a
+   penalty shootout model.</li>
+</ol>
+<p>A team's title probability is the share of the 10,000 runs it wins. To catch
+bracket bugs, I checked invariants that must hold in every run. For example,
+the reach probabilities across all teams must sum to whole numbers, exactly
+16 for the Round of 16.</p>
+<p><img alt="Pipeline overview" src="img/pipeline.png" /></p>
+</details><h2>Proving it before risking it</h2>
+<p>Before I posted a single live pick, I made the model re-predict
+<strong>3,343 past international matches it had never seen</strong>. It trained only on
+matches before each one it predicted (a walk-forward backtest with monthly
+refits), so it never saw the future.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Model</th>
+<th>No-skill baseline</th>
+<th>Improvement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RPS (lower is better)</td>
+<td>0.163</td>
+<td>0.228</td>
+<td><strong>+28.6%</strong></td>
+</tr>
+<tr>
+<td>Brier</td>
+<td>0.498</td>
+<td>0.637</td>
+<td>+21.8%</td>
+</tr>
+<tr>
+<td>Accuracy</td>
+<td>60.4%</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Calibration error (ECE)</td>
+<td><strong>0.013</strong></td>
+<td>—</td>
+<td>close to perfect</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>no-skill baseline</strong> always predicts the historical base rates of home
+wins, draws and away wins. <strong>RPS</strong> (Ranked Probability Score) is the headline
+metric because it respects the order of outcomes: calling a draw when the home
+side wins is less wrong than calling an away win.</p>
+<p><img alt="Calibration on 3,343 out-of-sample matches" src="img/calibration.png" /></p>
+<p>Each dot compares predicted probability with what actually happened. The dots
+sit on the diagonal, so when the model said 60%, the event happened about 60%
+of the time.</p>
+<h2>The freeze: why I couldn't cheat</h2>
+<p>A forecast you can edit afterwards isn't a forecast. So on <strong>8 June 2026</strong>,
+three days before the opener, I froze the model:</p>
+<ul>
+<li><strong>Hyperparameters locked:</strong> half-life 2.0, friendly weight 0.5,
+  min matches 30, ρ = −0.08. No mid-tournament tuning.</li>
+<li><strong>Refit policy pre-registered (11 June):</strong> team ratings are refit every
+  Monday on new results using the frozen settings. I wrote the policy down
+  before any World Cup result existed, so results couldn't shape it.</li>
+<li><strong>Every prediction timestamped before kickoff</strong> in a public ledger
+  (<code>predictions_log.csv</code>). An automated check confirms that every timestamp
+  comes before its kickoff time.</li>
+</ul>
+<p>I also killed my own "improvements" when they didn't hold up. A draw-correction
+layer (v2) scored <em>worse</em> in the backtest (Brier 0.5028 vs 0.4980), so I
+parked it. A bivariate-Poisson variant and time-varying team strengths also
+went in the bin. Knowing what doesn't help is part of the method.</p>
+<h2>The scoreboard, misses included</h2>
+<p>I announced the project, and the rules, in a launch thread on 7 June, before
+the freeze:</p>
+<p><a href="https://x.com/11_ojha/status/2063767055086846211"><img alt="Launch thread: the whole machine, start to finish" src="shots/02_launch_thread.png" /></a></p>
+<h3>It started badly</h3>
+<p>My first two live picks were warm-up friendlies. France (71%) lost 1–2 to
+Ivory Coast, and Spain (92%) drew 1–1 with Iraq. I went 0 for 2, which scored
+worse than a coin flip. Both misses are still in the ledger.</p>
+<p>Two matches is noise. A 71% call should miss about 29% of the time, and that
+time it did. This is exactly why the 3,343-match backtest exists.</p>
+<p>The tournament kept making the same point. After nine matches, my worst call
+and my best call sat side by side:</p>
+<p><a href="https://x.com/11_ojha/status/2066244132876833274"><img alt="Scoreboard after 9 matches" src="shots/09_miss_scoreboard_9_matches.png" /></a></p>
+<blockquote>
+<p>"Switzerland at 81% were held to a draw, my worst call of the tournament.
+Germany at 94% won 7-1, my best. Same confident-favourite bet, opposite
+results, inside 24 hours."</p>
+</blockquote>
+<h3>The tournament</h3>
+<p>As of the end of the Round of 32 (85 graded matches: 72 group-stage and 13 Round of 32; the ledger stops there, so later knockout rounds are not graded here):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model RPS</td>
+<td><strong>0.149</strong></td>
+</tr>
+<tr>
+<td>Edge over no-skill baseline</td>
+<td><strong>+31.7%</strong></td>
+</tr>
+<tr>
+<td>Correct picks</td>
+<td>57 of 85 (67%)</td>
+</tr>
+<tr>
+<td>Knockout qualifiers called before kickoff</td>
+<td>26 of 32</td>
+</tr>
+</tbody>
+</table>
+<p>The live edge (+31.7%) landed close to the backtest edge (+28.6%), which is
+what you want to see when a model meets new data. Keep in mind the baseline is
+weak: it only predicts historical base rates, so any decent rating system beats
+it. The market, below, is the real test.</p>
+<p>The six qualifiers it got wrong were the ones that made this World Cup
+memorable. Cape Verde, on their debut, finished above Uruguay:</p>
+<p><a href="https://x.com/11_ojha/status/2071195425474802055"><img alt="Model vs reality: 26 of 32 knockout qualifiers" src="shots/10_miss_26_of_32.png" /></a></p>
+<h3>The misses I'm keeping on the board</h3>
+<p>The worst miss in the graded matches involved the eventual champion: <strong>Spain 0–0
+Cape Verde</strong>, where the model gave Spain 87%. Most of the other misses were
+draws the model saw as wins (Qatar 1–1 Switzerland at 81%, Ecuador 0–0 Curaçao
+at 80%).</p>
+<p>That pattern is the model's real weakness. <strong>The model predicts the right
+number of draws overall, but it can't tell which matches will end level.</strong> In
+backtesting, its edge over the no-skill baseline grows steadily as games get
+more lopsided:</p>
+<table>
+<thead>
+<tr>
+<th>Match type (by favourite's probability)</th>
+<th>Model's edge in RPS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Coin-flip (&lt; 40%)</td>
+<td>+0.005</td>
+</tr>
+<tr>
+<td>Lean (40–55%)</td>
+<td>+0.021</td>
+</tr>
+<tr>
+<td>Clear (55–70%)</td>
+<td>+0.058</td>
+</tr>
+<tr>
+<td>Lopsided (≥ 70%)</td>
+<td>+0.146</td>
+</tr>
+</tbody>
+</table>
+<p>Almost all the skill lives in the easy games. In true toss-ups, the model barely
+beats the base rate.</p>
+<h3>The opponent that actually matters: the betting market</h3>
+<p>Beating a no-skill baseline is the floor. The real test is the betting market,
+so I captured Pinnacle's closing odds before kickoff and removed the
+bookmaker's margin.</p>
+<p><img alt="Model vs market, cumulative RPS" src="img/model_vs_market.png" /></p>
+<p><strong>The market beat my model.</strong> Across 38 matches with captured odds, the market
+was ahead by about 0.016 RPS. A goals model built from public match history
+can't see injuries, line-ups or team news, and the market prices all of those
+in. Because the model held up best in lopsided games, I pre-registered a blend
+of model and market that trusts the model more as games get more lopsided. On the 13 matches since I registered it (26 June), the blend scored RPS 0.090 against 0.112 for my raw model and 0.083 for the market. So it beat my model and still trailed the market. Thirteen matches is a small sample.</p>
+<h2>So was the Spain call skill or luck?</h2>
+<p>Both, and the split matters.</p>
+<ul>
+<li><strong>The pick itself was mostly luck.</strong> At 16.9%, the most likely single
+  outcome was still "someone other than Spain."</li>
+<li><strong>The ranking is only weak evidence of skill.</strong> Spain 16.9% vs Argentina
+  14.8% is a 2-point gap, and one tournament can't confirm that ordering. What
+  the backtest does support is the match-level probabilities the ratings
+  produce. I never tested title-odds calibration separately, so I can't claim it.</li>
+<li><strong>The trustworthy part is the process:</strong> a frozen model, timestamped
+  predictions, proper scoring and a public list of misses.</li>
+</ul>
+<p>If Spain had gone out in the quarter-finals, this model would be exactly as
+good as it is today. That's the point of grading on calibration instead of
+on headlines.</p>
+<h2>Confession: my gut disagreed with my model</h2>
+<p>The model never wavered. I did.</p>
+<p>On 3 July, when someone asked who would reach the final, my reply was
+<a href="https://x.com/11_ojha/status/2072797291929604550">"Either spain or france can go to the final. My take is france."</a>
+On the night of the final, I tweeted
+<a href="https://x.com/11_ojha/status/2078918367189320082">"Let the FINAL begin. Vamos Argentina."</a></p>
+<p><a href="https://x.com/11_ojha/status/2072797291929604550"><img alt="My 3 July reply: my take is France" src="shots/04_jul3_spain_or_france.png" /></a></p>
+<p>That's the strongest case I have for building the model at all. I love this
+game, and my football heart picked France and then cheered for Argentina. The
+model, frozen on 8 June, kept Spain on top and ignored the noise.</p>
+<p>Spain won 1–0 after extra time. Two hours later, I quoted my own 11 June tweet. Yes, I know one result proves nothing, as the section above says. I posted it anyway:</p>
+<p><a href="https://x.com/11_ojha/status/2078966225959575813"><img alt="My quote-tweet after the final. One result proves nothing, which is the point of this post." src="shots/07_post_final_model_proven_right.png" /></a></p>
+<p>The lesson isn't that models beat fans. It's that once you've written your
+reasoning down and frozen it, you can't drift with your mood.</p>
+<h2>What I learned</h2>
+<ol>
+<li><strong>Write the rules down before the data arrives.</strong> Pre-registering the freeze
+   and the refit policy made this record believable.</li>
+<li><strong>Measure before you optimise.</strong> I sped the backtest up about 210× by
+   profiling first. The slow part was the dense matrix solve, not building the
+   design matrix as I had assumed.</li>
+<li><strong>Small samples lie in both directions.</strong> Going 0 for 2 didn't mean the
+   model was broken, and calling the champion doesn't mean it's brilliant.</li>
+<li><strong>Unmonitored pipelines fail silently.</strong> After the group stage, my odds
+   capture went blind for five days without any error, because it only watched
+   group fixtures. That bug now has its own regression test.</li>
+<li><strong>Report the benchmark you lose to.</strong> Saying "the market is better" costs
+   nothing and buys credibility for everything else in the post.</li>
+</ol>
+<h2>What's next</h2>
+<ul>
+<li><strong>Draw discrimination:</strong> better features for tight matches, where the model
+  currently adds almost nothing.</li>
+<li><strong>Line-up data:</strong> a predicted-XI feed to close part of the gap to the market.</li>
+<li><strong>Club football:</strong> a full league season gives thousands of matches, so
+  calibration claims would rest on a much larger sample.</li>
+</ul>
+<h2>Reproduce it</h2>
+<pre><code class="language-bash">git clone https://github.com/keshavojha11/worldcup2026 &amp;&amp; cd worldcup2026
+python3 -m pip install -r requirements.txt -r requirements-dev.txt
+python3 -m pytest tests/ -q     # includes a digit-exact regression baseline
+python3 05_backtest.py           # 3,343-match walk-forward backtest
+python3 11_simulate.py           # 10,000-run tournament simulation
+python3 18_evaluate.py           # live scoreboard: Brier, RPS, calibration
+</code></pre>
+<ul>
+<li><strong>Live scoreboard:</strong> <a href="https://ko-forecast-wc2026.vercel.app">https://ko-forecast-wc2026.vercel.app</a></li>
+<li><strong>Build-in-public posts:</strong> <a href="https://x.com/11_ojha">@11_ojha</a></li>
+</ul>
+<p><em>These are probabilities, not betting advice. The model was frozen before
+kickoff, and every miss stays public.</em></p></main><script>var r=document.documentElement;try{var t=localStorage.getItem('t');if(t)r.dataset.theme=t}catch(e){}
+function tg(){var n=r.dataset.theme==='dark'?'light':'dark';r.dataset.theme=n;try{localStorage.setItem('t',n)}catch(e){}}</script></body></html>
